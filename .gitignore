@@ -3,3 +3,11 @@
 .vscode/c_cpp_properties.json
 .vscode/launch.json
 .vscode/ipch
+
+# 上位机
+host/.venv/
+host/**/__pycache__/
+host/*.egg-info/
+host/.pytest_cache/
+runs/
+dataset/
