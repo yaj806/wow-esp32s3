@@ -195,3 +195,36 @@ BOOT 键（GPIO0）按一下切换 `halted` 状态。`halted` 时立即释放所
 3. 离线冒烟：用测试生成的合成帧目录跑 `run --capture file:... --hid dry --max-cycles 3`，退出码 0，贴出 JSONL 前 20 行。
 4. `probe-judge` 对一张合成图打本机 `local-main`（`http://127.0.0.1:8890/v1`，`extra_body={"reasoning_effort":"none"}`）成功，贴出答案与耗时。**不得调用 TypeSafe 云端**（未获授权，只用假服务测试）。
 5. `src/fish.py` 未改动；main 分支未改动；未推送任何东西。
+
+## 13. v1.1 增量（2026-10-29 用户决定，优先于前文冲突处）
+
+### 13.1 不用 Jev 云端
+Jev 收费，不接入。`SystemOneJudge` 保留，只作为本地 Kev / Laya 类服务的接口（仅文本），配置默认关闭。
+
+### 13.2 视觉替代声音
+- 默认 `bite_source = "diff"`，`[audio] enabled = false`。声音降为可选的第二票。
+- `reel_mode = "interact_key"` 不再强制要求声音：`bite_source = "diff"` 时照常 LOCATE（只用来确定监控区域），**跳过 AIM**，REEL 按互动键。这样整个流程不移动鼠标。
+- 配置校验改为：`interact_key` + `audio`/`either` 但音频不可用 → 报错；`interact_key` + `diff` 合法。§5 与 §11 第 10 条中「interact_key 无音频即报错」作废，测试改为覆盖新规则。
+
+### 13.3 本地快速看图层：`judge/yoloe.py`
+- `YoloeJudge(weights, prompt_image, prompt_boxes, conf, device)`：基于 Ultralytics YOLOE 的**视觉提示**模式（给一张参考截图和浮标框，不训练）。支持 `BOBBER_PRESENT`（取最高检测置信度）与 `BOBBER_BOX`；`supports_images=True`、`supports_box=True`；不支持 Choice（`SCREEN_STATE` 由 JudgeChain 跳过、交给 smart 层）。
+- 作为 `fast` 层接入 `JudgeChain`。检测置信度不是校准概率，`present` 阈值单独配置（`[judge.yoloe] present_threshold`），不复用 0.7。
+- `ultralytics` 是可选依赖（extra `vision`），主包导入不依赖它。单测用注入的假预测器，不需要装 ultralytics。
+- 新增 CLI：`probe-yoloe --config cfg.toml --image x.png`，打印检测框、置信度、耗时与所用设备。
+
+### 13.4 本机采集与热键（给不用 DGX 的部署）
+- `MssSource(monitor=1)`：本机截屏（可选依赖 `mss`），仅用于游戏机和程序在同一台电脑的部署。
+- `[safety] stop_hotkey`（如 `"f8"`）：可选依赖 `pynput`，按下即停；默认关闭，DGX 部署不需要。
+
+### 13.5 三套配置预设（取代 `config.example.toml`）
+- `host/config.dgx-windows.toml`：采集卡 + ESP32 串口 + local-main；带鱼屏的说明（`Win+P` 切到「仅第二屏幕」）。
+- `host/config.dgx-mac.toml`：同上，游戏机为 Mac；注释写明：首次插入 ESP32 会弹出「键盘设置助理」，需要手动点完；绝对坐标鼠标需实测，不行就切换为 `relative_homing`。
+- `host/config.friend-windows.toml`：`MssSource` + ESP32（`COM6`）+ 可选本地模型（Ollama 默认地址 `http://127.0.0.1:11434/v1`，默认关闭）+ `stop_hotkey="f8"`。
+
+### 13.6 给朋友的使用说明
+`docs/friend/README.md`（中文，面向 Windows 单机、没有 DGX 的用户）：接线（同一台 Windows 电脑：ESP32 原生 USB 口当键鼠，UART 口是 COM 口）、用 PlatformIO 刷固件、装 Python 包（`pip install -e host[windows]`）、标定颜色、运行、可选接本地模型。只写步骤和命令，不写本方案的背景。
+
+### 13.7 v1.1 验收（在 §12 基础上追加）
+1. 全部单测通过、0 skipped。
+2. `probe-yoloe` 在 DGX 上跑通：用合成图做视觉提示，在另一张合成图上检出浮标，贴出检测框、置信度、耗时与设备（cuda 或 cpu 都接受，如实写明）。ultralytics 装进 `host/.venv`。
+3. 三套预设都能通过配置加载与校验（单测覆盖）。
