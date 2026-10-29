@@ -1,0 +1,107 @@
+# fishbot 配置示例（复制为 cfg.toml 后按需修改）
+
+[capture]
+# uvc:<设备> 或运行时用 --capture file:<目录/视频>
+source = "uvc:/dev/video0"
+width = 1920
+height = 1080
+fps = 60
+
+[hid]
+transport = "serial:/dev/ttyUSB0"
+baud = 115200
+ack_timeout_s = 3.0
+
+[audio]
+enabled = false
+# device = "默认设备" 时留空
+samplerate = 44100
+threshold_db = -20.0
+cooldown_s = 1.0
+
+[rules]
+# roi / chat_roi 是像素坐标 x0,y0,x1,y1；留空表示整帧
+# roi = [0, 0, 1920, 1080]
+colors = ["#2A130F", "#14172A"]
+tolerance = 10
+search_radius = 20
+min_area = 20
+max_area = 2000
+pixel_thr = 20
+ratio_thr = 0.08
+p90_thr = 40
+consecutive = 2
+whisper_color = "#FF00FF"
+whisper_tolerance = 30
+whisper_min_pixels = 40
+# chat_roi = [0, 600, 700, 1080]
+frozen_thr = 2.0
+frozen_s = 8.0
+
+[bot]
+reel_mode = "click"          # click | interact_key
+bite_source = "diff"         # diff | audio | either
+interact_key = "e"
+aim_mode = "abs"             # abs（USBHIDAbsoluteMouse）| homing（g 命令）
+aim_settle_ms = 200
+settle_s = 2.2
+fishing_timeout_s = 17.0
+max_locate_failures = 3
+max_runtime_min = 15
+monitor_interval_s = 0.03
+locate_retry_s = 1.0
+monitor_pad = 40
+
+[humanize]
+enabled = true
+reaction_median_s = 0.35
+reaction_sigma = 0.45
+reaction_min_s = 0.12
+reaction_max_s = 1.5
+press_ms_min = 60
+press_ms_max = 110
+path_step_px = 40
+path_speed_px_s = 1200
+path_min_points = 6
+path_max_points = 30
+path_min_s = 0.08
+path_max_s = 0.6
+path_arc_px = 6
+jitter_rel = 0.15
+pause_prob = 0.12
+pause_min_s = 0.2
+pause_max_s = 1.2
+
+[judge]
+tier = "fast_then_smart"
+
+# 快速判定（TypeSafe System One 形状）。支持图像与 Box 时打开下面两项。
+# [judge.fast]
+# type = "systemone"
+# base_url = "http://127.0.0.1:8000"
+# model = "jev-local"
+# api_key_env = "TYPESAFE_API_KEY"
+# supports_images = true
+# supports_box = true
+# timeout_s = 20
+
+# 大模型层：任意 OpenAI 兼容视觉接口。取消注释即启用。
+# [judge.smart]
+# type = "openai"
+# base_url = "http://127.0.0.1:8890/v1"
+# model = "local-main"
+# timeout_s = 60
+# extra_body = { reasoning_effort = "none" }
+
+[supervisor]
+enabled = true
+interval_s = 3.0
+
+[dataset]
+enabled = true
+dir = "dataset"
+
+[log]
+dir = "runs"
+save_frames = false
+max_saved_frames = 200
