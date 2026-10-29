@@ -18,6 +18,7 @@ from .capture import make_source
 from .config import ConfigError, build_judge, load_config
 from .dataset import recalibrate, suggest_colors
 from .hid import Esp32Hid, HidError
+from .judge.base import JudgeError
 from .judge.chain import JudgeChain
 from .log import FrameSaver, open_run_log
 from .questions import ALL
@@ -289,6 +290,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 2
     except HidError as exc:
         print(f"HID 错误: {exc}", file=sys.stderr)
+        return 2
+    except JudgeError as exc:
+        print(f"判定错误: {exc}", file=sys.stderr)
         return 2
     except KeyboardInterrupt:
         print("\n已中断", file=sys.stderr)

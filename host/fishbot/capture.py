@@ -10,6 +10,8 @@ from typing import Protocol
 import cv2
 import numpy as np
 
+from .config import ConfigError
+
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".bmp", ".webp"}
 VIDEO_EXTS = {".mp4", ".avi", ".mkv", ".mov", ".m4v"}
 
@@ -169,7 +171,7 @@ class MssSource:
         try:
             import mss
         except ImportError as exc:
-            raise RuntimeError("需要 mss：pip install -e '.[windows]'") from exc
+            raise ConfigError("需要 mss：pip install -e '.[windows]'") from exc
         self._mss = mss.mss()
         self._monitor = self._mss.monitors[int(monitor)]
         self._size = (int(self._monitor["width"]), int(self._monitor["height"]))
