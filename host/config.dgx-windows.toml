@@ -1,0 +1,111 @@
+# DGX + Windows 游戏机（采集卡 + ESP32 串口 + 本机 local-main）
+# 适用：游戏机与 DGX 分开，画面走采集卡，操作走 ESP32 USB 键鼠。
+# 带鱼屏（3440×1440@100Hz）：在游戏机上按 Win+P 选「仅第二屏幕」，
+# 让采集卡拿到完整画面；采集卡分辨率以 UVC 实际输出为准，下面填它支持的模式。
+
+[capture]
+source = "uvc:/dev/video0"
+width = 1920
+height = 1080
+fps = 60
+
+[hid]
+transport = "serial:/dev/ttyUSB0"
+baud = 115200
+ack_timeout_s = 3.0
+
+[audio]
+enabled = false
+samplerate = 44100
+threshold_db = -20.0
+cooldown_s = 1.0
+
+[rules]
+# 按实际画面用 calibrate-colors 标定后替换
+colors = ["#2A130F", "#14172A"]
+tolerance = 10
+search_radius = 20
+min_area = 20
+max_area = 2000
+pixel_thr = 20
+ratio_thr = 0.08
+p90_thr = 40
+consecutive = 2
+whisper_color = "#FF00FF"
+whisper_tolerance = 30
+whisper_min_pixels = 40
+frozen_thr = 2.0
+frozen_s = 8.0
+
+[bot]
+reel_mode = "click"
+bite_source = "diff"
+interact_key = "e"
+aim_mode = "abs"
+aim_settle_ms = 200
+settle_s = 2.2
+fishing_timeout_s = 17.0
+max_locate_failures = 3
+max_runtime_min = 15
+monitor_interval_s = 0.03
+locate_retry_s = 1.0
+monitor_pad = 40
+
+[humanize]
+enabled = true
+reaction_median_s = 0.35
+reaction_sigma = 0.45
+reaction_min_s = 0.12
+reaction_max_s = 1.5
+press_ms_min = 60
+press_ms_max = 110
+path_step_px = 40
+path_speed_px_s = 1200
+path_min_points = 6
+path_max_points = 30
+path_min_s = 0.08
+path_max_s = 0.6
+path_arc_px = 6
+jitter_rel = 0.15
+pause_prob = 0.12
+pause_min_s = 0.2
+pause_max_s = 1.2
+
+[judge]
+tier = "fast_then_smart"
+
+# 本地快速看图层：给一张参考截图和浮标框（像素坐标），不训练。
+# [judge.fast]
+# type = "yoloe"
+# [judge.yoloe]
+# weights = "yoloe-11s-seg.pt"
+# prompt_image = "prompt.png"
+# prompt_boxes = [[800, 430, 840, 470]]
+# conf = 0.25
+# device = "cpu"
+# present_threshold = 0.5
+
+# 大模型层：本机 local-main（OpenAI 兼容）
+[judge.smart]
+type = "openai"
+base_url = "http://127.0.0.1:8890/v1"
+model = "local-main"
+timeout_s = 60
+extra_body = { reasoning_effort = "none" }
+
+[supervisor]
+enabled = true
+interval_s = 3.0
+
+[dataset]
+enabled = true
+dir = "dataset"
+
+[log]
+dir = "runs"
+save_frames = false
+max_saved_frames = 200
+
+[safety]
+# DGX 部署不需要本机热键，物理急停用 ESP32 的 BOOT 键
+# stop_hotkey = "f8"

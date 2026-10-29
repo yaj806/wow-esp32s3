@@ -21,6 +21,7 @@ from .hid import Esp32Hid, HidError
 from .judge.chain import JudgeChain
 from .log import FrameSaver, open_run_log
 from .questions import ALL
+from .safety import start_stop_hotkey, stop_hotkey_listener
 from .supervisor import Supervisor
 
 
@@ -46,7 +47,7 @@ def _build_hid(spec: str, cfg):
 
 
 def _build_chain(cfg):
-    fast = build_judge(cfg.judge.fast)
+    fast = build_judge(cfg.judge.fast, cfg.judge.yoloe)
     smart = build_judge(cfg.judge.smart)
     if fast is None and smart is None:
         return None
@@ -84,6 +85,7 @@ def cmd_run(args) -> int:
     logger = open_run_log(cfg.log.dir)
     saver = FrameSaver(Path(cfg.log.dir) / "frames", cfg.log.save_frames, cfg.log.max_saved_frames)
     stop = StopSignal()
+    hotkey = start_stop_hotkey(cfg.safety.stop_hotkey, stop)
     bot = Bot(
         cfg,
         source,
@@ -104,6 +106,7 @@ def cmd_run(args) -> int:
         reason = bot.run(max_cycles=args.max_cycles)
     finally:
         stop.request(reason)
+        stop_hotkey_listener(hotkey)
         if supervisor is not None:
             supervisor.halt()
             supervisor.join(timeout=max(2.0, cfg.supervisor.interval_s + 1.0))
@@ -181,6 +184,50 @@ def cmd_probe_judge(args) -> int:
     return 0
 
 
+def cmd_probe_yoloe(args) -> int:
+    cfg = load_config(args.config)
+    y = cfg.judge.yoloe
+    if not y.prompt_image or not y.prompt_boxes:
+        print("配置里缺少 [judge.yoloe] prompt_image / prompt_boxes", file=sys.stderr)
+        return 2
+    image = cv2.imread(args.image)
+    if image is None:
+        print(f"读不到图片: {args.image}", file=sys.stderr)
+        return 1
+    from .judge.yoloe import YoloeJudge
+
+    judge = YoloeJudge(
+        weights=y.weights,
+        prompt_image=y.prompt_image,
+        prompt_boxes=y.prompt_boxes,
+        conf=y.conf,
+        device=y.device,
+        present_threshold=y.present_threshold,
+    )
+    t0 = time.monotonic()
+    try:
+        dets = judge.detections(image)
+    except Exception as exc:  # noqa: BLE001
+        print(f"YOLOE 检测失败: {exc}", file=sys.stderr)
+        return 1
+    elapsed = (time.monotonic() - t0) * 1000.0
+    print(f"backend = {judge!r}")
+    print(f"device = {y.device}")
+    print(f"present_threshold = {y.present_threshold}")
+    if not dets:
+        print("未检出目标")
+    for x0, y0, x1, y1, score in dets:
+        print(
+            f"box = [{x0:.4f}, {y0:.4f}, {x1:.4f}, {y1:.4f}] "
+            f"confidence = {score:.4f}"
+        )
+    if dets:
+        best = max(dets, key=lambda d: d[4])
+        print(f"best_confidence = {best[4]:.4f}")
+    print(f"耗时 {elapsed:.0f} ms")
+    return 0
+
+
 def cmd_recalibrate(args) -> int:
     cfg = load_config(args.config)
     result = recalibrate(args.dataset, cfg)
@@ -219,6 +266,11 @@ def build_parser() -> argparse.ArgumentParser:
     probe.add_argument("--image", required=True)
     probe.add_argument("--tier", choices=["fast", "smart"], default="smart")
     probe.set_defaults(func=cmd_probe_judge)
+
+    pyoloe = sub.add_parser("probe-yoloe", help="用视觉提示试 YOLOE 检测")
+    pyoloe.add_argument("--config", required=True)
+    pyoloe.add_argument("--image", required=True)
+    pyoloe.set_defaults(func=cmd_probe_yoloe)
 
     rec = sub.add_parser("recalibrate", help="用数据集重标定颜色")
     rec.add_argument("--dataset", required=True)

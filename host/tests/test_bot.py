@@ -169,19 +169,67 @@ def test_max_runtime_stops_with_fake_clock(tmp_path):
     assert hid.commands == ["p", "c,85", "s"]
 
 
-def test_interact_key_without_audio_is_config_error():
-    cfg = fast_cfg()
-    cfg.bot.reel_mode = "interact_key"
-    cfg.bot.interact_key = "e"
+
+def bite_frames(tmp_path):
+    from _frames import draw_splash, draw_bobber
+
+    base = water(seed=10)
+    draw_bobber(base, 160, 120, size=7)
+    frames = [base, base.copy()]
+    for i in range(2):
+        f = base.copy()
+        draw_splash(f, 160, 120, radius=60)
+        frames.append(f)
+    write_frame_dir(tmp_path, frames)
+    return frames
+
+
+def test_interact_key_with_diff_needs_no_audio_and_skips_aim(tmp_path):
+    bite_frames(tmp_path)
+    cfg = fast_cfg(reel_mode="interact_key", bite_source="diff", interact_key="e")
     cfg.audio.enabled = False
-    with pytest.raises(ConfigError):
-        Bot(cfg, StubSource(), DryHid(), out=lambda s: None)
+    hid = DryHid()
+    bot = Bot(cfg, FileSource(tmp_path), hid, rng=random.Random(21), out=lambda s: None)
+    assert bot.run(max_cycles=1) == "max_cycles"
+    assert not any(c.startswith("a,") for c in hid.commands), "互动键模式不应移动鼠标"
+    assert "k,e,85" in hid.commands
+    assert hid.commands[-1] == "s"
 
 
-def test_interact_key_missing_audio_library_is_config_error(monkeypatch):
-    cfg = fast_cfg()
-    cfg.bot.reel_mode = "interact_key"
+def test_interact_key_with_audio_but_no_library_is_config_error(monkeypatch):
+    cfg = fast_cfg(reel_mode="interact_key", bite_source="audio")
     cfg.audio.enabled = True
     monkeypatch.setattr(bot_mod.audio_mod, "available", lambda: False)
     with pytest.raises(ConfigError):
         Bot(cfg, StubSource(), DryHid(), out=lambda s: None)
+
+
+def test_click_mode_with_audio_only_is_config_error(monkeypatch):
+    cfg = fast_cfg(bite_source="audio")
+    cfg.audio.enabled = True
+    monkeypatch.setattr(bot_mod.audio_mod, "available", lambda: True)
+    with pytest.raises(ConfigError):
+        Bot(cfg, StubSource(), DryHid(), out=lambda s: None)
+
+
+def test_judge_present_threshold_comes_from_answers(tmp_path):
+    """YOLOE 置信度不是校准概率：0.6 在阈值为 0.5 时也应算命中。"""
+    from fishbot.judge.base import Answers
+
+    frames = [water(seed=30) for _ in range(3)]
+    write_frame_dir(tmp_path, frames)
+
+    class LowConfChain:
+        def ask(self, image, state, questions, tier="fast_then_smart"):
+            return Answers(
+                {"bobber_present": 0.6, "bobber_box": (0.4, 0.3, 0.6, 0.5)},
+                present_threshold=0.5,
+                judge="yoloe",
+            )
+
+    cfg = fast_cfg()
+    cfg.dataset.enabled = False
+    hid = DryHid()
+    bot = Bot(cfg, FileSource(tmp_path), hid, chain=LowConfChain(), rng=random.Random(31), out=lambda s: None)
+    bot.run(max_cycles=1)
+    assert any(c.startswith("a,") for c in hid.commands)

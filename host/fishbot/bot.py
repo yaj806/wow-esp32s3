@@ -102,14 +102,13 @@ class Bot:
     # ---- 配置与工具 ----
     def _validate(self) -> None:
         cfg = self.cfg
-        if cfg.bot.reel_mode == "interact_key":
-            audio_ok = self.splash is not None or audio_mod.available()
-            if not cfg.audio.enabled or not audio_ok:
-                raise ConfigError(
-                    "reel_mode=interact_key 需要音频：请安装 sounddevice 并设置 [audio] enabled=true"
-                )
+        if cfg.bot.reel_mode == "click" and cfg.bot.bite_source == "audio":
+            raise ConfigError(
+                "reel_mode=click 需要定位浮标，bite_source 不能是 audio（用 diff 或 either）"
+            )
         if cfg.bot.bite_source in {"audio", "either"}:
-            if self.splash is None and not (cfg.audio.enabled and audio_mod.available()):
+            audio_ok = self.splash is not None or (cfg.audio.enabled and audio_mod.available())
+            if not audio_ok:
                 raise ConfigError(
                     f"bite_source={cfg.bot.bite_source} 需要音频，但音频不可用"
                 )
@@ -191,7 +190,8 @@ class Bot:
                     noul=answers.get(BOBBER_PRESENT.id),
                 )
                 prob = float(answers.get(BOBBER_PRESENT.id, 0.0))
-                judge_present = prob >= 0.7
+                threshold = float(getattr(answers, "present_threshold", 0.7))
+                judge_present = prob >= threshold
                 frac = answers.get(BOBBER_BOX.id)
                 if judge_present and frac is not None:
                     judge_box = self._frac_to_box(frac, frame.shape)
@@ -327,12 +327,9 @@ class Bot:
                     reason = self._guard()
                     break
 
-                if self.cfg.bot.reel_mode == "interact_key":
-                    # 互动键模式：没有浮标可看，咬钩只信音频。
-                    baseline = self.source.read()
-                    box = Box(0, 0, 1, 1)
-                    hooked = self._monitor(box, baseline, force_audio=True)
-                else:
+                bite_audio_only = self.cfg.bot.bite_source == "audio"
+                located = None
+                if not bite_audio_only:
                     frame = self.source.read()
                     located = self._locate(frame)
                     if located is None:
@@ -341,7 +338,13 @@ class Bot:
                             break
                         self._nap(self.cfg.bot.locate_retry_s)
                         continue
-                    box, _source = located
+
+                if located is not None:
+                    box = located[0]
+                else:
+                    box = Box(0, 0, 1, 1)
+
+                if self.cfg.bot.reel_mode == "click":
                     self._aim(box)
                     if self._guard():
                         reason = self._guard()
@@ -349,7 +352,11 @@ class Bot:
                     self._nap(self.cfg.bot.aim_settle_ms / 1000.0)
                     self._state("BASELINE")
                     baseline = self.source.read()
-                    hooked = self._monitor(box, baseline)
+                else:
+                    # 互动键模式：只定位监控区域，不移动鼠标。
+                    self._state("BASELINE")
+                    baseline = None if bite_audio_only else self.source.read()
+                hooked = self._monitor(box, baseline, force_audio=bite_audio_only)
 
                 if not hooked:
                     if self._guard():

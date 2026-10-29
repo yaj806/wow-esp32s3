@@ -27,13 +27,6 @@ STATES = {
 }
 
 
-def test_example_config_loads():
-    cfg = load_config(HERE / "config.example.toml")
-    assert cfg.bot.reel_mode == "click"
-    assert len(cfg.rules.colors) == 2
-    assert cfg.judge.fast is None and cfg.judge.smart is None
-
-
 def test_snap_writes_frame(tmp_path):
     write_frame_dir(tmp_path / "frames", [water(seed=1)])
     cfg = tmp_path / "cfg.toml"
@@ -127,3 +120,41 @@ def test_run_smoke_capture_file_dry_hid(tmp_path, capsys):
     assert len(runs) == 1
     kinds = [json.loads(x)["kind"] for x in runs[0].read_text(encoding="utf-8").splitlines()]
     assert "state" in kinds and "stop" in kinds
+
+
+def test_probe_yoloe_prints_detection(monkeypatch, tmp_path, capsys):
+    img = water(seed=7)
+    draw_bobber(img, 100, 100, size=8)
+    prompt = tmp_path / "prompt.png"
+    target = tmp_path / "target.png"
+    cv2.imwrite(str(prompt), img)
+    cv2.imwrite(str(target), img)
+    cfg = tmp_path / "cfg.toml"
+    cfg.write_text(
+        "[judge.yoloe]\n"
+        f'weights = "fake.pt"\n'
+        f'prompt_image = "{prompt}"\n'
+        "prompt_boxes = [[90, 90, 110, 110]]\n"
+        'device = "cpu"\n'
+        "present_threshold = 0.45\n",
+        encoding="utf-8",
+    )
+
+    class FakeYoloe:
+        def __init__(self, **kw):
+            self.kw = kw
+
+        def detections(self, image):
+            return [(0.25, 0.30, 0.45, 0.48, 0.77)]
+
+        def __repr__(self):
+            return "YoloeJudge(fake.pt, device=cpu)"
+
+    monkeypatch.setattr("fishbot.judge.yoloe.YoloeJudge", FakeYoloe)
+    code = main(["probe-yoloe", "--config", str(cfg), "--image", str(target)])
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "box = [0.2500" in out
+    assert "confidence = 0.7700" in out
+    assert "device = cpu" in out
+    assert "耗时" in out

@@ -101,11 +101,15 @@ class Judge:
     name = "judge"
     supports_images = False
     supports_box = False
+    supports_choice = True
+    present_threshold = 0.7
 
     def supports(self, questions: Sequence[Question], image: np.ndarray | None = None) -> bool:
         if image is not None and not self.supports_images:
             return False
         if any(isinstance(q, Box) for q in questions) and not self.supports_box:
+            return False
+        if any(isinstance(q, Choice) for q in questions) and not self.supports_choice:
             return False
         return True
 
@@ -116,3 +120,16 @@ class Judge:
         questions: Sequence[Question],
     ) -> dict[str, Any]:
         raise NotImplementedError
+
+
+class Answers(dict):
+    """判定结果 + 产出它的后端信息（present 阈值、后端名）。
+
+    YOLOE 的检测置信度不是校准概率，阈值不能复用 0.7；调用方从
+    `answers.present_threshold` 取值，而不是写死。
+    """
+
+    def __init__(self, *args, present_threshold: float = 0.7, judge: str = "", **kwargs):
+        super().__init__(*args, **kwargs)
+        self.present_threshold = float(present_threshold)
+        self.judge = judge

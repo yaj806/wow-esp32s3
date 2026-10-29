@@ -111,6 +111,22 @@ class JudgeConfig:
     tier: str = "fast_then_smart"
     fast: BackendConfig | None = None
     smart: BackendConfig | None = None
+    yoloe: "YoloeConfig" = field(default_factory=lambda: YoloeConfig())
+
+
+@dataclass
+class YoloeConfig:
+    weights: str = "yoloe-11s-seg.pt"
+    prompt_image: str = ""
+    prompt_boxes: list[list[float]] = field(default_factory=list)
+    conf: float = 0.25
+    device: str = "cpu"
+    present_threshold: float = 0.5
+
+
+@dataclass
+class SafetyConfig:
+    stop_hotkey: str | None = None
 
 
 @dataclass
@@ -144,6 +160,7 @@ class Config:
     supervisor: SupervisorConfig = field(default_factory=SupervisorConfig)
     dataset: DatasetConfig = field(default_factory=DatasetConfig)
     log: LogConfig = field(default_factory=LogConfig)
+    safety: SafetyConfig = field(default_factory=SafetyConfig)
 
     def validate(self) -> None:
         if self.bot.reel_mode not in {"click", "interact_key"}:
@@ -156,6 +173,11 @@ class Config:
             raise ConfigError("rules.colors 需要两种颜色")
         if self.audio.threshold_db > 0:
             raise ConfigError("audio.threshold_db 应为负值（dBFS）")
+        if self.judge.fast is not None and self.judge.fast.type == "yoloe":
+            if not self.judge.yoloe.prompt_image:
+                raise ConfigError("[judge.fast] type=yoloe 需要 [judge.yoloe] prompt_image")
+            if not self.judge.yoloe.prompt_boxes:
+                raise ConfigError("[judge.fast] type=yoloe 需要 [judge.yoloe] prompt_boxes")
 
 
 def _build(cls, data: dict[str, Any]):
@@ -186,6 +208,7 @@ def load_config(path: str | Path) -> Config:
         "supervisor",
         "dataset",
         "log",
+        "safety",
     }
     unknown = set(data) - known
     if unknown:
@@ -194,6 +217,7 @@ def load_config(path: str | Path) -> Config:
     judge_raw = dict(data.get("judge", {}))
     fast = _backend(judge_raw.pop("fast", None))
     smart = _backend(judge_raw.pop("smart", None))
+    yoloe = _build(YoloeConfig, judge_raw.pop("yoloe", {}))
     cfg = Config(
         capture=_build(CaptureConfig, data.get("capture", {})),
         hid=_build(HidConfig, data.get("hid", {})),
@@ -205,14 +229,18 @@ def load_config(path: str | Path) -> Config:
         supervisor=_build(SupervisorConfig, data.get("supervisor", {})),
         dataset=_build(DatasetConfig, data.get("dataset", {})),
         log=_build(LogConfig, data.get("log", {})),
+        safety=_build(SafetyConfig, data.get("safety", {})),
     )
     cfg.judge.fast = fast
     cfg.judge.smart = smart
+    cfg.judge.yoloe = yoloe
+    if cfg.safety.stop_hotkey == "":
+        cfg.safety.stop_hotkey = None
     cfg.validate()
     return cfg
 
 
-def build_judge(backend: BackendConfig | None):
+def build_judge(backend: BackendConfig | None, yoloe: YoloeConfig | None = None):
     """按配置构造后端；api_key 只从环境变量读。"""
     if backend is None:
         return None
@@ -236,5 +264,18 @@ def build_judge(backend: BackendConfig | None):
             api_key_env=backend.api_key_env,
             timeout_s=backend.timeout_s,
             extra_body=backend.extra_body,
+        )
+    if backend.type == "yoloe":
+        from .judge.yoloe import YoloeJudge
+
+        if yoloe is None:
+            raise ConfigError("[judge.fast] type=yoloe 缺少 [judge.yoloe] 配置")
+        return YoloeJudge(
+            weights=yoloe.weights,
+            prompt_image=yoloe.prompt_image,
+            prompt_boxes=yoloe.prompt_boxes,
+            conf=yoloe.conf,
+            device=yoloe.device,
+            present_threshold=yoloe.present_threshold,
         )
     raise ConfigError(f"未知 judge 类型: {backend.type}")

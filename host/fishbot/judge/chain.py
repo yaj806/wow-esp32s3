@@ -7,7 +7,7 @@ from typing import Any, Sequence
 
 import numpy as np
 
-from .base import Judge, JudgeError, Question
+from .base import Answers, Judge, JudgeError, Question
 
 log = logging.getLogger(__name__)
 
@@ -40,7 +40,12 @@ class JudgeChain:
                 log.info("judge %s 不满足能力要求，跳过", judge.name)
                 continue
             try:
-                return judge.ask(image, state, questions)
+                result = judge.ask(image, state, questions)
+                return Answers(
+                    result,
+                    present_threshold=getattr(judge, "present_threshold", 0.7),
+                    judge=judge.name,
+                )
             except JudgeError as exc:
                 log.warning("judge %s 失败: %s", judge.name, exc)
                 continue

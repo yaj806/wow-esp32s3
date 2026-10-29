@@ -162,6 +162,45 @@ class UvcSource:
         self._cap.release()
 
 
+class MssSource:
+    """本机截屏（可选依赖 mss）：游戏机与程序在同一台电脑时使用。"""
+
+    def __init__(self, monitor: int = 1) -> None:
+        try:
+            import mss
+        except ImportError as exc:
+            raise RuntimeError("需要 mss：pip install -e '.[windows]'") from exc
+        self._mss = mss.mss()
+        self._monitor = self._mss.monitors[int(monitor)]
+        self._size = (int(self._monitor["width"]), int(self._monitor["height"]))
+        self._lock = threading.Lock()
+        self._last: np.ndarray | None = None
+
+    @property
+    def size(self) -> tuple[int, int]:
+        return self._size
+
+    def read(self) -> np.ndarray:
+        with self._lock:
+            shot = np.asarray(self._mss.grab(self._monitor))
+            frame = cv2.cvtColor(shot, cv2.COLOR_BGRA2BGR)
+            self._last = frame
+            return frame
+
+    def latest(self) -> np.ndarray:
+        with self._lock:
+            if self._last is None:
+                shot = np.asarray(self._mss.grab(self._monitor))
+                self._last = cv2.cvtColor(shot, cv2.COLOR_BGRA2BGR)
+            return self._last
+
+    def close(self) -> None:
+        try:
+            self._mss.close()
+        except Exception:  # noqa: BLE001
+            pass
+
+
 def open_source(spec: str) -> FrameSource:
     """`file:<path>` / `uvc:<dev>` 或纯路径。"""
     if spec.startswith("uvc:"):
@@ -174,6 +213,10 @@ def open_source(spec: str) -> FrameSource:
 def make_source(spec: str, width: int, height: int, fps: int) -> FrameSource:
     if spec.startswith("uvc:"):
         return UvcSource(spec[len("uvc:"):], width, height, fps)
+    if spec.startswith("mss:"):
+        return MssSource(int(spec[len("mss:"):] or 1))
+    if spec == "mss":
+        return MssSource(1)
     if spec.startswith("file:"):
         return FileSource(spec[len("file:"):])
     return FileSource(spec)
