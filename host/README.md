@@ -71,6 +71,19 @@ cp host/config.dgx-windows.toml host/cfg.toml
 API key 只从环境变量名读取（`api_key_env`），不写进配置文件、不打印。
 预设里的 judge 段默认关闭（`config.dgx-*.toml` 的 smart 层除外）——没有模型时只跑规则层。
 
+## YOLOE 实测（DGX GB10）
+
+模型 `yoloe-11s-seg.pt`，视觉提示模式，合成图实测：
+
+| 设备 | 耗时 |
+|---|---|
+| DGX GB10，`cuda:0`，预热后 10 次 | 中位 **89 ms**，P90 **150 ms**；检测框与目标吻合 |
+| 同机 CPU | 中位 **621 ms** |
+| CPU 首次推理（含模型加载） | 约 **3 s** |
+
+`config.dgx-windows.toml` / `config.dgx-mac.toml` 的 `[judge.yoloe]` 示例因此用
+`device = "cuda:0"`；没有 CUDA 的机器改成 `device = "cpu"`（朋友的单机预设即 CPU）。
+
 ## 命令
 
 ```bash
