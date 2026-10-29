@@ -70,6 +70,17 @@ pause_max_s = 1.2
 [judge]
 tier = "fast_then_smart"
 
+# 可选：YOLOE 视觉提示（只答浮标问题，需另装 pip install -e ".[vision]"）
+# [judge.fast]
+# type = "yoloe"
+# [judge.yoloe]
+# weights = "yoloe-11s-seg.pt"
+# prompt_image = "prompt.png"
+# prompt_boxes = [[800, 430, 840, 470]]
+# conf = 0.25
+# device = "cpu"
+# present_threshold = 0.5
+
 # 可选：本机 Ollama 视觉模型（默认关闭，把下面三行取消注释即可）
 # [judge.smart]
 # type = "openai"

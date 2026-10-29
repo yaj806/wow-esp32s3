@@ -85,7 +85,7 @@ tier = "fast_then_smart"
 # prompt_image = "prompt.png"
 # prompt_boxes = [[800, 430, 840, 470]]
 # conf = 0.25
-# device = "cpu"
+# device = "cuda:0"           # DGX 用 GPU；没有 CUDA 时改成 "cpu"
 # present_threshold = 0.5
 
 [judge.smart]
