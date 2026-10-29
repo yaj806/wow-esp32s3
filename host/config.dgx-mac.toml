@@ -1,0 +1,112 @@
+# DGX + Mac 游戏机（采集卡 + ESP32 串口 + 本机 local-main）
+# 与 config.dgx-windows.toml 相同，只是游戏机换成 Mac。
+#
+# 注意：
+# 1. 首次把 ESP32 插进 Mac 会弹出「键盘设置助理」（Keyboard Setup Assistant），
+#    必须手动点完；否则 HID 键鼠可能不生效。插在 USB Hub 上更容易触发。
+# 2. Mac 上绝对坐标鼠标需实测：`a,x,y` 走 USBHIDAbsoluteMouse，若光标位置
+#    与预期不符，把 bot.aim_mode 改成 "homing"（走固件里的归零 + 比例补偿）。
+# 3. 带鱼屏/Retina 缩放都会改变坐标映射，标定后先跑 --max-cycles 1 验证落点。
+
+[capture]
+source = "uvc:/dev/video0"
+width = 1920
+height = 1080
+fps = 60
+
+[hid]
+transport = "serial:/dev/ttyUSB0"
+baud = 115200
+ack_timeout_s = 3.0
+
+[audio]
+enabled = false
+samplerate = 44100
+threshold_db = -20.0
+cooldown_s = 1.0
+
+[rules]
+colors = ["#2A130F", "#14172A"]
+tolerance = 10
+search_radius = 20
+min_area = 20
+max_area = 2000
+pixel_thr = 20
+ratio_thr = 0.08
+p90_thr = 40
+consecutive = 2
+whisper_color = "#FF00FF"
+whisper_tolerance = 30
+whisper_min_pixels = 40
+frozen_thr = 2.0
+frozen_s = 8.0
+
+[bot]
+reel_mode = "click"
+bite_source = "diff"
+interact_key = "e"
+aim_mode = "abs"             # 实测不准则改成 "homing"
+aim_settle_ms = 200
+settle_s = 2.2
+fishing_timeout_s = 17.0
+max_locate_failures = 3
+max_runtime_min = 15
+monitor_interval_s = 0.03
+locate_retry_s = 1.0
+monitor_pad = 40
+
+[humanize]
+enabled = true
+reaction_median_s = 0.35
+reaction_sigma = 0.45
+reaction_min_s = 0.12
+reaction_max_s = 1.5
+press_ms_min = 60
+press_ms_max = 110
+path_step_px = 40
+path_speed_px_s = 1200
+path_min_points = 6
+path_max_points = 30
+path_min_s = 0.08
+path_max_s = 0.6
+path_arc_px = 6
+jitter_rel = 0.15
+pause_prob = 0.12
+pause_min_s = 0.2
+pause_max_s = 1.2
+
+[judge]
+tier = "fast_then_smart"
+
+# [judge.fast]
+# type = "yoloe"
+# [judge.yoloe]
+# weights = "yoloe-11s-seg.pt"
+# prompt_image = "prompt.png"
+# prompt_boxes = [[800, 430, 840, 470]]
+# conf = 0.25
+# device = "cuda:0"           # DGX 用 GPU；没有 CUDA 时改成 "cpu"
+# present_threshold = 0.5
+
+[judge.smart]
+type = "openai"
+base_url = "http://127.0.0.1:8890/v1"
+model = "local-main"
+timeout_s = 60
+extra_body = { reasoning_effort = "none" }
+
+[supervisor]
+enabled = true
+interval_s = 3.0
+
+[dataset]
+enabled = true
+dir = "dataset"
+
+[log]
+dir = "runs"
+save_frames = false
+max_saved_frames = 200
+
+[safety]
+# stop_hotkey = "f8"
